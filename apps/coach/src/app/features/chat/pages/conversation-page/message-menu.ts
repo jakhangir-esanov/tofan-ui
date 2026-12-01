@@ -4,8 +4,10 @@ import { TranslationKey } from '@core/i18n/dictionary';
 import { Translator } from '@core/i18n/translator';
 import { SheetAction } from '@coach/core/ui/sheets/sheet-request';
 import { Sheets } from '@coach/core/ui/sheets/sheets.service';
+import { ChatComposerStore } from '../../chat-composer.store';
 import { ChatDeletionStore } from '../../chat-deletion.store';
 import { Message } from '../../models/chat';
+import { MessageActions } from './conversation-rows';
 
 @Injectable()
 export class MessageMenu {
@@ -13,9 +15,24 @@ export class MessageMenu {
   private readonly translator = inject(Translator);
   private readonly clipboard = inject(ClipboardService);
   private readonly deletion = inject(ChatDeletionStore);
+  private readonly composer = inject(ChatComposerStore);
 
-  actionsFor(message: Message, deletable: boolean): SheetAction[] {
+  actionsFor(message: Message, allowed: MessageActions): SheetAction[] {
     const actions: SheetAction[] = [];
+    if (allowed.replyable) {
+      actions.push({
+        label: this.t('coachApp.conversation.reply'),
+        icon: 'reply',
+        run: () => this.composer.reply(message),
+      });
+    }
+    if (allowed.editable) {
+      actions.push({
+        label: this.t('coachApp.conversation.edit'),
+        icon: 'edit',
+        run: () => this.composer.edit(message),
+      });
+    }
     if (message.text !== '') {
       actions.push({
         label: this.t('coachApp.conversation.copy'),
@@ -23,7 +40,7 @@ export class MessageMenu {
         run: () => void this.clipboard.copy(message.text, 'coachApp.conversation.copySubject'),
       });
     }
-    if (deletable) {
+    if (allowed.deletable) {
       actions.push({
         label: this.t('coachApp.conversation.delete'),
         icon: 'trash',

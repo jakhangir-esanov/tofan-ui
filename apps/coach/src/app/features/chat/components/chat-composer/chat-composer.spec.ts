@@ -2,6 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LocaleStore } from '@core/i18n/locale.store';
 import { ChatComposerStore, PickKind } from '../../chat-composer.store';
+import { Message } from '../../models/chat';
 import { PickedFile } from '../../models/chat-outbox';
 import { RecordingState } from '../../voice-recording.store';
 import { ChatComposer } from './chat-composer';
@@ -18,6 +19,12 @@ function createFakeStore() {
     hasPicked: computed(() => picked().length > 0),
     canSend: computed(() => draft().trim() !== ''),
     showsMicrophone: computed(() => draft().trim() === ''),
+    editing: signal<Message | null>(null),
+    replyingTo: signal<Message | null>(null),
+    peer: signal({ userId: 'them', name: 'Aziz' }),
+    focusRequests: signal(0),
+    cancelEdit: vi.fn(),
+    cancelReply: vi.fn(),
     setDraft: vi.fn((text: string) => draft.set(text)),
     pick: vi.fn(),
     remove: vi.fn(),
@@ -115,5 +122,43 @@ describe('ChatComposer', () => {
 
     expect(host.querySelector('[aria-label="Record a voice message"]')).toBeNull();
     expect(host.querySelector('button[type="submit"]')).not.toBeNull();
+  });
+  const own = (kind: Message['kind'], text: string): Message => ({
+    id: 'm1',
+    conversationId: 'c1',
+    senderUserId: 'coach',
+    kind,
+    text,
+    attachments: [],
+    sentOn: new Date(2026, 11, 1, 9, 0),
+    editedOn: null,
+    replyTo: null,
+  });
+
+  it('should show the quoted message while replying and cancel the reply from its close button', () => {
+    const { fixture, host } = render();
+    store.replyingTo.set({ ...own('text', 'savol'), senderUserId: 'them' });
+    fixture.detectChanges();
+
+    expect(host.querySelector('.context coach-reply-quote')?.textContent).toContain('Aziz');
+    expect(host.querySelector('.context coach-reply-quote')?.textContent).toContain('savol');
+    host.querySelector<HTMLButtonElement>('[aria-label="Cancel reply"]')?.click();
+
+    expect(store.cancelReply).toHaveBeenCalled();
+  });
+
+  it('should offer save instead of send and hide the attach button while editing', () => {
+    const { fixture, host, textarea } = render();
+    store.editing.set(own('image', ''));
+    store.draft.set('Mana');
+    fixture.detectChanges();
+
+    expect(host.querySelector('.context')?.textContent).toContain('Editing');
+    expect(host.querySelector('.context')?.textContent).toContain('Photo');
+    expect(host.querySelector('[aria-label="Save"]')).not.toBeNull();
+    expect(host.querySelector('.attach.is-hidden')).not.toBeNull();
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(store.cancelEdit).toHaveBeenCalled();
   });
 });

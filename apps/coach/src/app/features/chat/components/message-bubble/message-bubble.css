@@ -85,3 +85,42 @@
 :host(.is-mine.is-bare) {
   flex-direction: row-reverse;
 }
+
+.quote {
+  display: flex;
+  min-width: 0;
+  margin-bottom: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.quote coach-reply-quote {
+  flex: 1;
+}
+
+:host(.is-mine) .quote coach-reply-quote {
+  border-left-color: currentColor;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  --c-primary: currentColor;
+  --c-text-muted: currentColor;
+}
+
+:host(.is-media) .quote {
+  margin: 8px 8px 2px;
+}
+
+:host(.is-bare) {
+  flex-wrap: wrap;
+}
+
+:host(.is-bare) .quote {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+
+:host(.is-bare) .quote coach-reply-quote {
+  background: var(--c-surface-2);
+}

@@ -7,6 +7,8 @@ import { ChatListStore } from './chat-list.store';
 import { ConversationStore } from './conversation.store';
 import { Conversation, Message, MessageDeletion, Presence } from './models/chat';
 import { ActivityNotice } from './models/chat-activity';
+import { ConversationDeletion } from './models/chat-deletion';
+import { MessageEdit } from './models/chat-edit';
 import { ChatHub, ReadNotice } from './services/chat-hub.service';
 import { ChatService } from './services/chat.service';
 
@@ -33,6 +35,8 @@ const message = (id: string, sender: string, minute: number): Message => ({
   text: id,
   attachments: [],
   sentOn: new Date(2026, 9, 22, 10, minute),
+  editedOn: null,
+  replyTo: null,
 });
 
 const vipRequired = (): AccessDeniedError =>
@@ -50,6 +54,8 @@ describe('chat stores', () => {
   const hub = {
     messages: new Subject<Message>(),
     deletions: new Subject<MessageDeletion>(),
+    edits: new Subject<MessageEdit>(),
+    conversationDeletions: new Subject<ConversationDeletion>(),
     reads: new Subject<ReadNotice>(),
     activities: new Subject<ActivityNotice>(),
     presence: new Subject<Presence>(),
@@ -83,6 +89,90 @@ describe('chat stores', () => {
     hub.presence.next({ userId: 'them', isOnline: true, lastSeen: null });
 
     expect(store.conversations()?.[0].online).toBe(true);
+  });
+
+  it('should replace the last text of an edited conversation without reordering the list', async () => {
+    const store = TestBed.inject(ChatListStore);
+    service.conversations.mockResolvedValue([conversation('bb'), conversation('a')]);
+    await store.load();
+
+    hub.edits.next({
+      conversationId: 'a',
+      messageId: 'm1',
+      text: 'fixed',
+      editedOn: new Date(),
+      lastMessageText: ' fixed ',
+    });
+
+    expect(store.conversations()?.map((item) => [item.id, item.lastMessageText])).toEqual([
+      ['bb', ''],
+      ['a', 'fixed'],
+    ]);
+    expect(service.conversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('should drop a deleted conversation from the list', async () => {
+    const store = TestBed.inject(ChatListStore);
+    service.conversations.mockResolvedValue([conversation('bb'), conversation('a')]);
+    await store.load();
+
+    hub.conversationDeletions.next({ conversationId: 'a', forEveryone: false });
+
+    expect(store.conversations()?.map((item) => item.id)).toEqual(['bb']);
+  });
+
+  it('should apply an edit of this conversation to the message and the replies that quote it', async () => {
+    const store = TestBed.inject(ConversationStore);
+    service.conversations.mockResolvedValue([{ ...conversation('c1'), id: 'c1' }]);
+    const quoted = { messageId: 'm1', senderUserId: 'me', kind: 'text' as const, text: 'm1' };
+    service.messages.mockResolvedValue({
+      messages: [
+        { ...message('m2', 'them', 2), replyTo: { ...quoted, fileName: null } },
+        message('m1', 'me', 1),
+      ],
+      otherReadUpTo: null,
+    });
+    await store.open({ conversationId: 'c1' });
+    const editedOn = new Date(2026, 11, 1);
+
+    store.edited({
+      conversationId: 'other',
+      messageId: 'm1',
+      text: 'x',
+      editedOn,
+      lastMessageText: 'x',
+    });
+    store.edited({
+      conversationId: 'c1',
+      messageId: 'm1',
+      text: 'new',
+      editedOn,
+      lastMessageText: 'new',
+    });
+
+    expect(store.messages()[1]).toEqual(expect.objectContaining({ text: 'new', editedOn }));
+    expect(store.messages()[0].replyTo?.text).toBe('new');
+  });
+
+  it('should turn replies into plain messages when the quoted message is forgotten', async () => {
+    const store = TestBed.inject(ConversationStore);
+    service.conversations.mockResolvedValue([{ ...conversation('c1'), id: 'c1' }]);
+    const reply = {
+      messageId: 'm1',
+      senderUserId: 'me',
+      kind: 'text' as const,
+      text: 'm1',
+      fileName: null,
+    };
+    service.messages.mockResolvedValue({
+      messages: [{ ...message('m2', 'them', 2), replyTo: reply }, message('m1', 'me', 1)],
+      otherReadUpTo: null,
+    });
+    await store.open({ conversationId: 'c1' });
+
+    store.forget('m1');
+
+    expect(store.messages().map((item) => [item.id, item.replyTo])).toEqual([['m2', null]]);
   });
 
   it('should refresh the list when a message is deleted anywhere', async () => {

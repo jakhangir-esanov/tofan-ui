@@ -1,8 +1,11 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { NotificationService } from '@core/feedback/notification.service';
 import { ensureUploadIsAllowed } from '@shared/utils/file-upload-rules';
+import { ChatEditStore } from './chat-edit.store';
 import { ChatOutboxStore } from './chat-outbox.store';
+import { ChatReplyStore } from './chat-reply.store';
 import { ConversationStore } from './conversation.store';
+import { Message } from './models/chat';
 import { unsentText } from './models/chat-access';
 import { MAX_ATTACHMENTS } from './models/chat-attachment';
 import { OUTGOING_CATEGORIES, PickedFile } from './models/chat-outbox';
@@ -18,22 +21,35 @@ export class ChatComposerStore {
   private readonly previews = inject(PreviewUrls);
   private readonly notifications = inject(NotificationService);
   private readonly voice = inject(VoiceRecordingStore);
+  private readonly edits = inject(ChatEditStore);
+  private readonly replies = inject(ChatReplyStore);
   private nextId = 0;
+  private draftBeforeEdit = '';
 
   readonly draft = signal('');
+  readonly editing = this.edits.editing;
+  readonly replyingTo = this.replies.replyingTo;
+  readonly focusRequests = signal(0);
+  readonly peer = computed(() => ({
+    userId: this.conversation.otherUserId(),
+    name: this.conversation.name(),
+  }));
   readonly picked = signal<readonly PickedFile[]>([]);
   readonly pickedKind = signal<PickKind | null>(null);
   readonly recording = this.voice.recording;
   readonly maxAttachments = MAX_ATTACHMENTS;
 
   readonly hasPicked = computed(() => this.picked().length > 0);
-  readonly canSend = computed(
-    () =>
-      this.recording() === null &&
-      !this.outbox.sendingText() &&
-      (this.hasPicked() || this.draft().trim() !== ''),
+  readonly canSend = computed(() =>
+    this.editing() === null
+      ? this.recording() === null &&
+        !this.outbox.sendingText() &&
+        (this.hasPicked() || this.draft().trim() !== '')
+      : this.edits.canSave(this.draft()),
   );
-  readonly showsMicrophone = computed(() => !this.hasPicked() && this.draft().trim() === '');
+  readonly showsMicrophone = computed(
+    () => this.editing() === null && !this.hasPicked() && this.draft().trim() === '',
+  );
   readonly unsent = computed(() => unsentText(this.draft(), this.conversation.canWrite()));
 
   constructor() {
@@ -42,9 +58,37 @@ export class ChatComposerStore {
 
   setDraft(text: string): void {
     this.draft.set(text);
-    if (text.trim() !== '') {
+    if (text.trim() !== '' && this.editing() === null) {
       this.conversation.typed();
     }
+  }
+
+  reply(message: Message): void {
+    this.cancelEdit();
+    this.replies.start(message);
+    this.focusRequests.update((count) => count + 1);
+  }
+
+  edit(message: Message): void {
+    if (this.editing() === null) {
+      this.draftBeforeEdit = this.draft();
+    }
+    this.replies.cancel();
+    this.edits.start(message);
+    this.draft.set(message.text);
+    this.focusRequests.update((count) => count + 1);
+  }
+
+  cancelReply(): void {
+    this.replies.cancel();
+  }
+
+  cancelEdit(): void {
+    if (this.editing() === null) {
+      return;
+    }
+    this.edits.cancel();
+    this.restoreDraft();
   }
 
   pick(kind: PickKind, files: readonly File[]): void {
@@ -81,6 +125,12 @@ export class ChatComposerStore {
     if (!this.canSend()) {
       return;
     }
+    if (this.editing() !== null) {
+      if (await this.edits.save(this.draft())) {
+        this.restoreDraft();
+      }
+      return;
+    }
     const kind = this.pickedKind();
     if (kind !== null) {
       this.outbox.send({
@@ -111,6 +161,11 @@ export class ChatComposerStore {
 
   cancelRecording(): void {
     this.voice.cancel();
+  }
+
+  private restoreDraft(): void {
+    this.draft.set(this.draftBeforeEdit);
+    this.draftBeforeEdit = '';
   }
 
   private accepted(kind: PickKind, files: readonly File[]): PickedFile[] {

@@ -56,12 +56,40 @@ export interface MessageResponse {
   kind?: MessageKindDto;
   text: string | null;
   sentOnUtc: string;
+  editedOnUtc?: string | null;
+  replyTo?: MessageReplyResponse | null;
   attachments?: MessageAttachmentResponse[] | null;
+}
+
+export interface MessageReplyResponse {
+  messageId: string;
+  senderUserId: string;
+  kind?: MessageKindDto;
+  text: string | null;
+  fileName: string | null;
 }
 
 export interface SendMessageRequest {
   text: string;
   attachments: string[];
+  replyToMessageId: string | null;
+}
+
+export interface EditMessageRequest {
+  text: string;
+}
+
+export interface MessageEditedResponse {
+  conversationId?: string;
+  messageId?: string;
+  text?: string | null;
+  editedOnUtc?: string;
+  lastMessageText?: string | null;
+}
+
+export interface ConversationDeletedEvent {
+  conversationId?: string;
+  forEveryone?: boolean;
 }
 
 export interface ConversationMessagesResponse {

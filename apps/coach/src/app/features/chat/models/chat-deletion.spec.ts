@@ -11,6 +11,8 @@ const message = (senderUserId: string): Message => ({
   text: 'salom',
   attachments: [],
   sentOn: new Date('2026-11-10T09:00:00Z'),
+  editedOn: null,
+  replyTo: null,
 });
 
 describe('canDelete', () => {

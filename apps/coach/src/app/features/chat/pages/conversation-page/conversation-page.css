@@ -17,6 +17,24 @@
   min-width: 0;
 }
 
+.more {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--c-text);
+  cursor: pointer;
+  --icon-size: 22px;
+}
+
+.more:hover {
+  background: var(--c-surface-2);
+}
+
 .chat {
   display: flex;
   flex: 1;
@@ -56,6 +74,17 @@
   gap: 10px;
   min-height: 0;
   transition: opacity 150ms ease;
+}
+
+.entry-body.is-focused {
+  animation: message-focus 1600ms ease-out;
+}
+
+@keyframes message-focus {
+  from {
+    border-radius: 18px;
+    background: var(--c-primary-soft);
+  }
 }
 
 .entry-body.is-deleting {

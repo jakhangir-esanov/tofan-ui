@@ -160,6 +160,33 @@ The message disappears for both sides and leaves no trace; there is no undo.
 - **Animation:** the entry leaves with `animate.leave` (220 ms: rows collapse to `0fr`, fade, slight scale) so the neighbours close the gap smoothly.
   A tab in the background does not run the animation, so the bubble stays until the tab is shown again.
 
+### Chat v4: edit, reply and deleting a conversation
+
+Backend contract: `docs/chat-v4.md` in the backend repository (stage API v9.35; not on `api.peaktofan.com` yet).
+Every message now carries `editedOnUtc` and `replyTo` (`Message.editedOn`, `Message.replyTo`).
+
+- **Menu:** the message menu offers, in Telegram's order, "Reply" (any message while the conversation is writable), "Edit" (the coach's own text, image or file message while writable; never voice or video notes), "Copy" and "Delete".
+  The rules are `conversationRows` (page) and `canEdit` (`models/chat-edit.ts`); a read-only conversation keeps only Copy and Delete.
+- **Edit:** `ChatComposerStore.edit` puts the message text into the composer, keeps the half typed draft aside and shows an "Editing" bar; the attach and microphone buttons hide and the send button turns into Save.
+  Esc or the bar's close button brings the earlier draft back.
+  `ChatEditStore.save` sends `PUT /chat/conversations/{id}/messages/{messageId}` with the trimmed text; a text message cannot be emptied (`canSaveEdit`, backend `Chat.MessageTextRequired`), a caption can.
+  An unchanged text closes the bar without a request; `404 Chat.MessageNotFound` forgets the message; any other failure keeps the bar and the text.
+  The response and the hub event `MessageEdited` go through `ConversationStore.edited`, which replaces the text and the edit time and the `replyTo.text` of the replies quoting it (`applyMessageEdit`).
+  The list replaces only `lastMessageText` of that row and keeps the order (`applyListEdit`).
+  An edited message shows "edited" before its time in `MessageMeta`.
+- **Reply:** `ChatReplyStore` holds the id of the quoted message; the composer shows its quote (`ReplyQuote`: sender name or "You", the text, or a label by kind with the kind icon, or the file name).
+  `ChatOutboxStore` takes the reply when a text or a media message starts sending and sends it as `replyToMessageId`; a failed text send puts the reply back, and a pending media message keeps it for its retry, so voice notes reply too.
+  The quote disappears on its own when the quoted message is deleted.
+- **Quote in a bubble:** a reply shows the quote above its content; a click calls `MessageFocus.open`, which loads older pages with `revealMessage` until the original is shown, scrolls it to the centre and flashes it for 1.6 s.
+  If the original cannot be found an info toast says so.
+  When a message is forgotten (deleted here or by `MessageDeleted`) `withoutMessage` also clears `replyTo` of the replies to it, as the backend does.
+- **Deleting a conversation:** the "⋯" button in the app bar opens the same context menu with "Delete chat".
+  The confirm sheet has a switch "Mijozda ham o'chirish" (`Sheets.confirmWithOption`, the switch value is `forEveryone`).
+  `ConversationDeletionStore` sends `DELETE /chat/conversations/{id}?ForEveryone=true|false`, clears the history and goes back to `/chat`; `404 Chat.ConversationNotFound` does the same without a toast.
+  After `forEveryone=true` writing again goes through `POST /chat/conversations/with/{userId}`, which returns a new id (the client page already opens chats this way).
+- **Hub:** `ConversationDeleted` drops the row from the list; in an open chat it clears the history and, when `forEveryone` is true, closes the chat.
+  `MessageDeleted` now reaches each member separately; the list still refetches `GET /chat/conversations`, which leaves out a conversation whose remaining history the coach cleared.
+
 ## Push notifications
 
 `core/push` registers the browser's Firebase token with `PUT /device-tokens/me` (`platform` 3, Web) and removes it on sign-out with `DELETE /device-tokens/me`.

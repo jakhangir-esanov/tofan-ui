@@ -12,6 +12,7 @@ import {
   newestFirst,
 } from './models/chat';
 import { ActivityNotice } from './models/chat-activity';
+import { applyListEdit } from './models/chat-edit';
 import { ChatHub } from './services/chat-hub.service';
 import { ChatService } from './services/chat.service';
 
@@ -47,6 +48,14 @@ export class ChatListStore {
       .subscribe((notice) => this.otherActivity(notice));
     this.hub.presence.pipe(takeUntilDestroyed(destroyed)).subscribe((presence) => {
       this.conversations.update((list) => (list === null ? list : applyPresence(list, presence)));
+    });
+    this.hub.edits.pipe(takeUntilDestroyed(destroyed)).subscribe((edit) => {
+      this.conversations.update((list) => (list === null ? list : applyListEdit(list, edit)));
+    });
+    this.hub.conversationDeletions.pipe(takeUntilDestroyed(destroyed)).subscribe((deletion) => {
+      this.conversations.update((list) =>
+        list === null ? list : list.filter((item) => item.id !== deletion.conversationId),
+      );
     });
     void this.hub.start();
   }

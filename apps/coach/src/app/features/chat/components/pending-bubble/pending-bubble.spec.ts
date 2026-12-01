@@ -12,6 +12,7 @@ const pending = (change: Partial<PendingMessage> = {}): PendingMessage => ({
   ],
   caption: 'Leg day',
   durationSeconds: null,
+  replyToMessageId: null,
   progress: 40,
   failure: null,
   ...change,

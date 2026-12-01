@@ -1,4 +1,18 @@
 <form class="composer" (submit)="$event.preventDefault(); store.send()">
+  @if (context(); as context) {
+    <div class="context">
+      <coach-icon class="context-icon" [name]="context.icon" />
+      <coach-reply-quote class="context-quote" [quote]="context.quote" />
+      <button
+        type="button"
+        class="round ghost small"
+        [attr.aria-label]="context.closeLabel"
+        (click)="closeContext()"
+      >
+        <coach-icon name="close" />
+      </button>
+    </div>
+  }
   @if (store.hasPicked()) {
     <coach-composer-tray
       [picked]="store.picked()"
@@ -16,7 +30,7 @@
     />
   } @else {
     <div class="row">
-      <div class="attach">
+      <div class="attach" [class.is-hidden]="store.editing() !== null">
         @if (menuOpen()) {
           <div class="menu" role="menu">
             <button type="button" role="menuitem" class="item" (click)="browse('image')">
@@ -49,6 +63,7 @@
         </button>
       </div>
       <textarea
+        #textarea
         rows="1"
         class="input"
         [attr.maxlength]="maxLength"
@@ -63,6 +78,7 @@
         (input)="typed($event)"
         (paste)="pasted($event)"
         (keydown.enter)="enter($event)"
+        (keydown.escape)="closeContext()"
       ></textarea>
       @if (store.showsMicrophone()) {
         <button
@@ -78,9 +94,11 @@
           type="submit"
           class="round primary"
           [disabled]="!store.canSend()"
-          [attr.aria-label]="'coachApp.conversation.send' | t"
+          [attr.aria-label]="
+            (store.editing() ? 'coachApp.conversation.save' : 'coachApp.conversation.send') | t
+          "
         >
-          <coach-icon name="arrow-up" />
+          <coach-icon [name]="store.editing() ? 'check' : 'arrow-up'" />
         </button>
       }
     </div>

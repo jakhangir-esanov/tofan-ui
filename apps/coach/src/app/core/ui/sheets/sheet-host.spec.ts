@@ -101,3 +101,52 @@ describe('SheetHost prompt sheet', () => {
     await expect(result).resolves.toBe('New');
   });
 });
+
+describe('SheetHost confirm sheet with an option', () => {
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+
+  function open() {
+    const fixture = TestBed.createComponent(SheetHost);
+    const result = TestBed.inject(Sheets).confirmWithOption({
+      title: 'Delete chat?',
+      optionLabel: 'Also delete for the client',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      destructive: true,
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.buttons > button');
+    return { fixture, result, element, confirm: buttons[0], cancel: buttons[1] };
+  }
+
+  it('should start with the option off and return it with the confirmation', async () => {
+    const { fixture, result, element, confirm } = open();
+    const toggle = element.querySelector<HTMLButtonElement>('.option [role="switch"]');
+    expect(element.querySelector('.option')?.textContent).toContain('Also delete for the client');
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+
+    toggle?.click();
+    fixture.detectChanges();
+    confirm.click();
+
+    await expect(result).resolves.toEqual({ confirmed: true, option: true });
+  });
+
+  it('should never report the option when the coach cancels', async () => {
+    const { fixture, result, element, cancel } = open();
+
+    element.querySelector<HTMLButtonElement>('.option [role="switch"]')?.click();
+    fixture.detectChanges();
+    cancel.click();
+
+    await expect(result).resolves.toEqual({ confirmed: false, option: false });
+  });
+});

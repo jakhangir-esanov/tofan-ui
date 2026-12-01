@@ -4,6 +4,7 @@ import { FileUploadRequest } from '@shared/components/file-upload/file-upload-re
 import { FileUploadService } from '@shared/components/file-upload/file-upload.service';
 import { AccessDeniedError } from '@shared/models/errors/access-denied.error';
 import { ChatOutboxStore } from './chat-outbox.store';
+import { ChatReplyStore } from './chat-reply.store';
 import { ConversationStore } from './conversation.store';
 import { Message } from './models/chat';
 import { OutgoingDraft } from './models/chat-outbox';
@@ -18,6 +19,8 @@ const sent = (id: string): Message => ({
   text: '',
   attachments: [],
   sentOn: new Date(2026, 10, 9, 10, 0),
+  editedOn: null,
+  replyTo: null,
 });
 const picked = (name: string, size = 100) => ({
   id: name,
@@ -43,14 +46,17 @@ describe('ChatOutboxStore', () => {
     refused: vi.fn(),
     notifyActivity: vi.fn(),
   };
+  const replies = { take: vi.fn(), restore: vi.fn() };
 
   beforeEach(() => {
     vi.resetAllMocks();
     conversation.conversationId.mockReturnValue('c1');
+    replies.take.mockReturnValue(null);
     TestBed.configureTestingModule({
       providers: [
         ChatOutboxStore,
         { provide: ConversationStore, useValue: conversation },
+        { provide: ChatReplyStore, useValue: replies },
         { provide: ChatService, useValue: service },
         { provide: FileUploadService, useValue: uploads },
         { provide: PreviewUrls, useValue: previews },
@@ -77,7 +83,7 @@ describe('ChatOutboxStore', () => {
     expect(store.outgoingRevision()).toBe(2);
 
     expect(service.send).toHaveBeenCalledTimes(1);
-    expect(service.send).toHaveBeenCalledWith('c1', 'hello');
+    expect(service.send).toHaveBeenCalledWith('c1', 'hello', [], null);
     expect(conversation.show).toHaveBeenCalledWith([sent('m1')]);
   });
 
@@ -90,6 +96,41 @@ describe('ChatOutboxStore', () => {
 
     expect(conversation.refused).toHaveBeenCalledWith(refusal);
     expect(notifications.error).toHaveBeenCalledWith(refusal);
+  });
+
+  it('should send the text as a reply and keep the reply when the send fails', async () => {
+    const store = TestBed.inject(ChatOutboxStore);
+    replies.take.mockReturnValue('m0');
+    service.send.mockResolvedValueOnce(sent('m1'));
+    const failure = new AccessDeniedError('VIP required', 'Chat.SubscriptionRequired');
+    service.send.mockRejectedValueOnce(failure);
+
+    expect(await store.sendText('ok')).toBe(true);
+    expect(await store.sendText('again')).toBe(false);
+
+    expect(service.send).toHaveBeenNthCalledWith(1, 'c1', 'ok', [], 'm0');
+    expect(replies.restore).toHaveBeenCalledTimes(1);
+    expect(replies.restore).toHaveBeenCalledWith('m0');
+  });
+
+  it('should keep the reply of a media message for its retry', async () => {
+    const store = TestBed.inject(ChatOutboxStore);
+    replies.take.mockReturnValue('m0');
+    uploads.startUpload.mockImplementation(() => ({
+      result: Promise.reject(new AccessDeniedError('VIP required', 'Chat.SubscriptionRequired')),
+      cancel: vi.fn(),
+    }));
+
+    store.send(draft());
+    await vi.waitFor(() => expect(store.pending()[0]?.failure).not.toBeNull());
+    replies.take.mockReturnValue(null);
+    uploads.startUpload.mockReset();
+    uploadsResolving('f1', 'f2');
+    service.send.mockResolvedValueOnce(sent('m1'));
+    store.retry(store.pending()[0].id);
+
+    await vi.waitFor(() => expect(store.pending()).toEqual([]));
+    expect(service.send).toHaveBeenCalledWith('c1', 'Leg day', ['f1', 'f2'], 'm0');
   });
 
   it('should upload every file in the chat category and send their ids with the caption', async () => {
@@ -105,7 +146,7 @@ describe('ChatOutboxStore', () => {
     expect(uploads.startUpload).toHaveBeenCalledWith(
       expect.objectContaining({ category: 'chatImage' }),
     );
-    expect(service.send).toHaveBeenCalledWith('c1', 'Leg day', ['f1', 'f2']);
+    expect(service.send).toHaveBeenCalledWith('c1', 'Leg day', ['f1', 'f2'], null);
     expect(conversation.show).toHaveBeenCalledWith([sent('m1')]);
     expect(conversation.notifyActivity).toHaveBeenCalledWith('uploading');
     expect(previews.revoke).toHaveBeenCalledWith('blob:a.jpg');
@@ -120,7 +161,7 @@ describe('ChatOutboxStore', () => {
       draft({ kind: 'voice', files: [picked('voice.webm')], caption: 'x', durationSeconds: 4 }),
     );
 
-    await vi.waitFor(() => expect(service.send).toHaveBeenCalledWith('c1', '', ['v1']));
+    await vi.waitFor(() => expect(service.send).toHaveBeenCalledWith('c1', '', ['v1'], null));
     expect(uploads.startUpload).toHaveBeenCalledWith(
       expect.objectContaining({ category: 'chatVoice' }),
     );

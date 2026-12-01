@@ -1,4 +1,11 @@
-import { toActivityNotice, toConversation, toMessage, toMessageDeletion } from './chat.mapper';
+import {
+  toActivityNotice,
+  toConversation,
+  toConversationDeletion,
+  toMessage,
+  toMessageDeletion,
+  toMessageEdit,
+} from './chat.mapper';
 import { ConversationResponse, MessageResponse } from './chat.dto';
 
 const apiUrl = (path: string) => `/api${path}`;
@@ -43,6 +50,61 @@ const conversationResponse: ConversationResponse = {
 };
 
 describe('chat mapper', () => {
+  it('should map the edit time and the quoted message of a reply', () => {
+    const message = toMessage(
+      {
+        ...voiceResponse,
+        editedOnUtc: '2026-12-01T09:00:00Z',
+        replyTo: { messageId: 'm0', senderUserId: 'me', kind: 3, text: null, fileName: 'plan.pdf' },
+      },
+      apiUrl,
+    );
+
+    expect(message.editedOn).toEqual(new Date('2026-12-01T09:00:00Z'));
+    expect(message.replyTo).toEqual({
+      messageId: 'm0',
+      senderUserId: 'me',
+      kind: 'file',
+      text: '',
+      fileName: 'plan.pdf',
+    });
+  });
+
+  it('should leave the edit time and the reply empty when the backend sends none', () => {
+    const message = toMessage(voiceResponse, apiUrl);
+
+    expect(message.editedOn).toBeNull();
+    expect(message.replyTo).toBeNull();
+  });
+
+  it('should map a message edit and skip an incomplete one', () => {
+    expect(
+      toMessageEdit({
+        conversationId: 'c1',
+        messageId: 'm1',
+        text: null,
+        editedOnUtc: '2026-12-01T09:00:00Z',
+        lastMessageText: 'Ertaga',
+      }),
+    ).toEqual({
+      conversationId: 'c1',
+      messageId: 'm1',
+      text: '',
+      editedOn: new Date('2026-12-01T09:00:00Z'),
+      lastMessageText: 'Ertaga',
+    });
+    expect(toMessageEdit({ conversationId: 'c1', messageId: 'm1' })).toBeNull();
+  });
+
+  it('should map a conversation deletion and treat a missing choice as only for me', () => {
+    expect(toConversationDeletion({ conversationId: 'c1', forEveryone: true })).toEqual({
+      conversationId: 'c1',
+      forEveryone: true,
+    });
+    expect(toConversationDeletion({ conversationId: 'c1' })?.forEveryone).toBe(false);
+    expect(toConversationDeletion({ forEveryone: true })).toBeNull();
+  });
+
   it('should map the kind and the attachments with an absolute signed url', () => {
     const message = toMessage(voiceResponse, apiUrl);
 

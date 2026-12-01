@@ -1,6 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import {
   ConfirmSheet,
+  OptionConfirmSheet,
+  OptionConfirmation,
   PairSheet,
   PromptSheet,
   SheetAction,
@@ -16,7 +18,19 @@ export class Sheets {
   readonly request = this.current.asReadonly();
 
   confirm(sheet: ConfirmSheet): Promise<boolean> {
-    return new Promise((resolve) => this.show({ kind: 'confirm', sheet, resolve }));
+    return new Promise((resolve) =>
+      this.show({ kind: 'confirm', sheet, resolve: (confirmed) => resolve(confirmed) }),
+    );
+  }
+
+  confirmWithOption(sheet: OptionConfirmSheet): Promise<OptionConfirmation> {
+    return new Promise((resolve) =>
+      this.show({
+        kind: 'confirm',
+        sheet,
+        resolve: (confirmed, option) => resolve({ confirmed, option: confirmed && option }),
+      }),
+    );
   }
 
   actions(title: string, actions: readonly SheetAction[]): Promise<void> {
@@ -56,7 +70,7 @@ export class Sheets {
 function resolveDismissed(request: SheetRequest | null): void {
   switch (request?.kind) {
     case 'confirm':
-      request.resolve(false);
+      request.resolve(false, false);
       break;
     case 'actions':
       request.resolve();

@@ -20,6 +20,16 @@ export interface ConfirmSheet {
   readonly confirmLabel: string;
   readonly cancelLabel: string;
   readonly destructive?: boolean;
+  readonly optionLabel?: string;
+}
+
+export interface OptionConfirmSheet extends ConfirmSheet {
+  readonly optionLabel: string;
+}
+
+export interface OptionConfirmation {
+  readonly confirmed: boolean;
+  readonly option: boolean;
 }
 
 export interface PromptSheet {
@@ -52,7 +62,7 @@ export type SheetRequest =
   | {
       readonly kind: 'confirm';
       readonly sheet: ConfirmSheet;
-      readonly resolve: (confirmed: boolean) => void;
+      readonly resolve: (confirmed: boolean, option: boolean) => void;
     }
   | {
       readonly kind: 'actions';

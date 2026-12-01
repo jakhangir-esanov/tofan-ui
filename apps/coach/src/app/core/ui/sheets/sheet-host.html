@@ -3,6 +3,12 @@
     @if (request.sheet.message; as message) {
       <p class="message t-base3 tone-secondary">{{ message }}</p>
     }
+    @if (request.sheet.optionLabel; as optionLabel) {
+      <div class="option">
+        <span class="t-base2 font-medium">{{ optionLabel }}</span>
+        <coach-switch [(checked)]="optionChecked" [ariaLabel]="optionLabel" />
+      </div>
+    }
     <div class="buttons">
       <button
         [coachButton]="request.sheet.destructive ? 'destructive' : 'primary'"

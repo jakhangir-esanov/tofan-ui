@@ -2,15 +2,56 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NotificationService } from '@core/feedback/notification.service';
 import { ChatComposerStore } from './chat-composer.store';
+import { ChatEditStore } from './chat-edit.store';
 import { ChatOutboxStore } from './chat-outbox.store';
+import { ChatReplyStore } from './chat-reply.store';
 import { ConversationStore } from './conversation.store';
+import { Message } from './models/chat';
 import { PreviewUrls } from './services/preview-urls.service';
 import { VoiceRecordingStore } from './voice-recording.store';
 
 const file = (name: string, size = 10): File => new File(['x'.repeat(size)], name);
+const mine = (id: string, text: string): Message => ({
+  id,
+  conversationId: 'c1',
+  senderUserId: 'coach',
+  kind: 'text',
+  text,
+  attachments: [],
+  sentOn: new Date(2026, 11, 1, 9, 0),
+  editedOn: null,
+  replyTo: null,
+});
+
+function createEdits() {
+  const editing = signal<Message | null>(null);
+  return {
+    editing,
+    start: vi.fn((message: Message) => editing.set(message)),
+    cancel: vi.fn(() => editing.set(null)),
+    canSave: vi.fn((text: string) => text.trim() !== ''),
+    save: vi.fn(),
+  };
+}
+
+function createReplies() {
+  const replyingTo = signal<Message | null>(null);
+  return {
+    replyingTo,
+    start: vi.fn((message: Message) => replyingTo.set(message)),
+    cancel: vi.fn(() => replyingTo.set(null)),
+  };
+}
 
 describe('ChatComposerStore', () => {
-  const conversation = { canWrite: signal(true), typed: vi.fn() };
+  const conversation = {
+    canWrite: signal(true),
+    otherUserId: signal('them'),
+    name: signal('Aziz'),
+    typed: vi.fn(),
+  };
+  let edits: ReturnType<typeof createEdits>;
+  let replies: ReturnType<typeof createReplies>;
   const outbox = { send: vi.fn(), sendText: vi.fn(), sendingText: signal(false) };
   const previews = { create: vi.fn((picked: File) => `blob:${picked.name}`), revoke: vi.fn() };
   const notifications = { error: vi.fn(), failure: vi.fn() };
@@ -19,6 +60,8 @@ describe('ChatComposerStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     conversation.canWrite.set(true);
+    edits = createEdits();
+    replies = createReplies();
     TestBed.configureTestingModule({
       providers: [
         ChatComposerStore,
@@ -27,6 +70,8 @@ describe('ChatComposerStore', () => {
         { provide: PreviewUrls, useValue: previews },
         { provide: NotificationService, useValue: notifications },
         { provide: VoiceRecordingStore, useValue: voice },
+        { provide: ChatEditStore, useValue: edits },
+        { provide: ChatReplyStore, useValue: replies },
       ],
     });
   });
@@ -116,6 +161,74 @@ describe('ChatComposerStore', () => {
 
     expect(previews.revoke).toHaveBeenCalledWith('blob:a.jpg');
     expect(store.pickedKind()).toBeNull();
+  });
+
+  it('should put the message text into the draft and bring the typed text back when editing is cancelled', () => {
+    const store = TestBed.inject(ChatComposerStore);
+    store.setDraft('half typed');
+    store.reply(mine('m0', 'question'));
+
+    store.edit(mine('m1', 'salom'));
+    expect(store.draft()).toBe('salom');
+    expect(replies.cancel).toHaveBeenCalled();
+    expect(store.showsMicrophone()).toBe(false);
+    store.setDraft('salom!');
+    store.cancelEdit();
+
+    expect(edits.cancel).toHaveBeenCalled();
+    expect(store.draft()).toBe('half typed');
+    expect(store.focusRequests()).toBe(2);
+    expect(conversation.typed).toHaveBeenCalledTimes(1);
+  });
+
+  it('should save the edit instead of sending a message and restore the earlier draft', async () => {
+    const store = TestBed.inject(ChatComposerStore);
+    store.setDraft('later');
+    store.edit(mine('m1', 'salom'));
+    store.setDraft('salom!');
+    edits.save.mockImplementation(() => {
+      edits.editing.set(null);
+      return Promise.resolve(true);
+    });
+
+    await store.send();
+
+    expect(edits.save).toHaveBeenCalledWith('salom!');
+    expect(outbox.sendText).not.toHaveBeenCalled();
+    expect(store.draft()).toBe('later');
+  });
+
+  it('should keep the edited text when saving the edit fails', async () => {
+    const store = TestBed.inject(ChatComposerStore);
+    store.edit(mine('m1', 'salom'));
+    store.setDraft('salom!');
+    edits.save.mockResolvedValue(false);
+
+    await store.send();
+
+    expect(store.draft()).toBe('salom!');
+  });
+
+  it('should not save an edit that the edit rules refuse', async () => {
+    const store = TestBed.inject(ChatComposerStore);
+    store.edit(mine('m1', 'salom'));
+    store.setDraft('   ');
+
+    await store.send();
+
+    expect(store.canSend()).toBe(false);
+    expect(edits.save).not.toHaveBeenCalled();
+  });
+
+  it('should leave editing when the coach replies to a message', () => {
+    const store = TestBed.inject(ChatComposerStore);
+    store.edit(mine('m1', 'salom'));
+
+    store.reply(mine('m2', 'savol'));
+
+    expect(edits.cancel).toHaveBeenCalled();
+    expect(store.replyingTo()?.id).toBe('m2');
+    expect(store.draft()).toBe('');
   });
 
   it('should keep the unsent text when the conversation turns read-only', () => {

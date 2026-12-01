@@ -122,3 +122,29 @@
 .picker {
   display: none;
 }
+
+.context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.context-icon {
+  flex: 0 0 auto;
+  color: var(--c-primary);
+  --icon-size: 20px;
+}
+
+.context-quote {
+  flex: 1;
+}
+
+.small {
+  width: 36px;
+  height: 36px;
+  --icon-size: 18px;
+}
+
+.attach.is-hidden {
+  display: none;
+}

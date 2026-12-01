@@ -44,6 +44,7 @@ export type IconName =
   | 'download'
   | 'volume-off'
   | 'refresh'
+  | 'reply'
   | 'video-note'
   | 'nav-chat'
   | 'nav-chat-active'

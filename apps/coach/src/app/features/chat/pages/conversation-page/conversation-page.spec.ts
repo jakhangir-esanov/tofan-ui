@@ -1,6 +1,7 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
 import { ErrorMessage } from '@core/feedback/error-message';
 import { NotificationService } from '@core/feedback/notification.service';
 import { LocaleStore } from '@core/i18n/locale.store';
@@ -8,16 +9,21 @@ import { FileUploadService } from '@shared/components/file-upload/file-upload.se
 import { Sheets } from '@coach/core/ui/sheets/sheets.service';
 import { ChatComposerStore } from '../../chat-composer.store';
 import { ChatDeletionStore } from '../../chat-deletion.store';
+import { ChatEditStore } from '../../chat-edit.store';
 import { ChatOutboxStore } from '../../chat-outbox.store';
 import { ChatPlaybackStore } from '../../chat-playback.store';
+import { ChatReplyStore } from '../../chat-reply.store';
+import { ConversationDeletionStore } from '../../conversation-deletion.store';
 import { ConversationStore } from '../../conversation.store';
 import { VoiceRecordingStore } from '../../voice-recording.store';
 import { Message } from '../../models/chat';
 import { ChatActivity } from '../../models/chat-activity';
 import { Attachment, MessageKind } from '../../models/chat-attachment';
+import { ChatHub } from '../../services/chat-hub.service';
 import { ChatService } from '../../services/chat.service';
 import { PreviewUrls } from '../../services/preview-urls.service';
 import { VoiceRecorder } from '../../services/voice-recorder.service';
+import { ConversationMenu } from './conversation-menu';
 import { ConversationPage } from './conversation-page';
 import { MessageMenu } from './message-menu';
 
@@ -50,9 +56,12 @@ const message = (
   text,
   attachments,
   sentOn: new Date(2026, 10, 9, 9, 13),
+  editedOn: null,
+  replyTo: null,
 });
 
 function createFakeStore() {
+  const loading = signal(false);
   return {
     conversationId: signal<string | null>('c1'),
     name: signal('Aziz'),
@@ -64,7 +73,9 @@ function createFakeStore() {
     lastSeen: signal<Date | null>(null),
     otherUserId: signal('them'),
     otherReadUpTo: signal<Date | null>(null),
-    loading: signal(false),
+    loading,
+    opened: computed(() => !loading()),
+    hasOlder: signal(false),
     loadError: signal<ErrorMessage | null>(null),
     loadingOlder: signal(false),
     maxLength: 2000,
@@ -76,6 +87,9 @@ function createFakeStore() {
     loadOlder: vi.fn(),
     mediaFailed: vi.fn(),
     openFile: vi.fn(),
+    edited: vi.fn(),
+    forget: vi.fn(),
+    clear: vi.fn(),
   };
 }
 
@@ -87,8 +101,10 @@ describe('ConversationPage', () => {
 
   let store: ReturnType<typeof createFakeStore>;
   let fixture: ComponentFixture<ConversationPage>;
-  const service = { send: vi.fn() };
+  const service = { send: vi.fn(), edit: vi.fn() };
   const deletion = { deleting: signal<ReadonlySet<string>>(new Set()), delete: vi.fn() };
+  const chatDeletion = { deleting: signal(false), delete: vi.fn() };
+  const hub = { edits: new Subject<never>(), conversationDeletions: new Subject<never>() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -98,12 +114,14 @@ describe('ConversationPage', () => {
     });
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     Element.prototype.scrollTo = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
     store = createFakeStore();
     deletion.deleting.set(new Set());
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ChatService, useValue: service },
+        { provide: ChatHub, useValue: hub },
         {
           provide: NotificationService,
           useValue: { error: vi.fn(), failure: vi.fn(), info: vi.fn() },
@@ -122,7 +140,11 @@ describe('ConversationPage', () => {
           ChatComposerStore,
           ChatPlaybackStore,
           { provide: ChatDeletionStore, useValue: deletion },
+          ChatEditStore,
+          ChatReplyStore,
+          { provide: ConversationDeletionStore, useValue: chatDeletion },
           MessageMenu,
+          ConversationMenu,
         ],
       },
     });
@@ -199,7 +221,7 @@ describe('ConversationPage', () => {
 
     await submit();
 
-    expect(service.send).toHaveBeenCalledWith('c1', 'salom');
+    expect(service.send).toHaveBeenCalledWith('c1', 'salom', [], null);
     expect(composer()?.value).toBe('salom');
   });
 
@@ -366,21 +388,148 @@ describe('ConversationPage', () => {
     return [...document.querySelectorAll<HTMLElement>('.p-contextmenu-item-content')];
   }
 
-  it('should offer copy and delete next to the pointer when the coach right clicks an own message', async () => {
+  function menuItem(label: string): HTMLElement {
+    const item = menuItems().find((candidate) => candidate.textContent?.trim() === label);
+    if (item === undefined) {
+      throw new Error(`The menu has no ${label} item.`);
+    }
+    return item;
+  }
+
+  async function choose(text: string, label: string): Promise<void> {
+    await rightClick(text);
+    menuItem(label).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('should quote the message above the composer and send the reply to it', async () => {
+    store.messages.set([message('m1', 'text', [], 'salom')]);
+    fixture.detectChanges();
+    service.send.mockResolvedValue({ ...message('m2', 'text', [], 'ok'), senderUserId: 'coach' });
+
+    await choose('salom', 'Reply');
+    const quote = page().querySelector('coach-chat-composer coach-reply-quote');
+    expect(quote?.textContent).toContain('Aziz');
+    expect(quote?.textContent).toContain('salom');
+    await type('ok');
+    await submit();
+
+    expect(service.send).toHaveBeenCalledWith('c1', 'ok', [], 'm1');
+    expect(page().querySelector('coach-chat-composer coach-reply-quote')).toBeNull();
+  });
+
+  it('should put the own message into the composer and save the edited text', async () => {
+    store.messages.set([{ ...message('m1', 'text', [], 'salom'), senderUserId: 'coach' }]);
+    fixture.detectChanges();
+    const edit = {
+      conversationId: 'c1',
+      messageId: 'm1',
+      text: 'salom!',
+      editedOn: new Date(),
+      lastMessageText: 'salom!',
+    };
+    service.edit.mockResolvedValue(edit);
+
+    await choose('salom', 'Edit');
+    expect(composer()?.value).toBe('salom');
+    await type('salom!');
+    await submit();
+
+    expect(service.edit).toHaveBeenCalledWith('c1', 'm1', 'salom!');
+    expect(store.edited).toHaveBeenCalledWith(edit);
+    expect(composer()?.value).toBe('');
+  });
+
+  it('should mark an edited message and show the quote of a reply above its bubble', () => {
+    store.messages.set([
+      {
+        ...message('m2', 'text', [], 'ok'),
+        editedOn: new Date(),
+        replyTo: {
+          messageId: 'm1',
+          senderUserId: 'coach',
+          kind: 'file',
+          text: '',
+          fileName: 'plan.pdf',
+        },
+      },
+      message('m1', 'file', [attachment('f1')]),
+    ]);
+    fixture.detectChanges();
+
+    const bubble = page().querySelector('coach-message-bubble');
+    expect(bubble?.querySelector('coach-reply-quote')?.textContent).toContain('You');
+    expect(bubble?.querySelector('coach-reply-quote')?.textContent).toContain('plan.pdf');
+    expect(bubble?.querySelector('coach-message-meta')?.textContent).toContain('edited');
+  });
+
+  it('should scroll to the original message when the coach opens a quote', async () => {
+    store.messages.set([
+      {
+        ...message('m2', 'text', [], 'ok'),
+        replyTo: {
+          messageId: 'm1',
+          senderUserId: 'them',
+          kind: 'text',
+          text: 'salom',
+          fileName: null,
+        },
+      },
+      message('m1', 'text', [], 'salom'),
+    ]);
+    fixture.detectChanges();
+
+    page().querySelector<HTMLButtonElement>('coach-message-bubble .quote')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(page().querySelector('[data-message="m1"] .entry-body.is-focused')).not.toBeNull();
+  });
+
+  it('should delete the conversation for the client too when the coach turns the option on', async () => {
+    page().querySelector<HTMLButtonElement>('coach-app-bar .more')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    menuItem('Delete chat').click();
+    const confirm = TestBed.inject(Sheets).request();
+    expect(confirm?.kind === 'confirm' ? confirm.sheet.optionLabel : null).toBe(
+      'Also delete for the client',
+    );
+    if (confirm?.kind === 'confirm') {
+      confirm.resolve(true, true);
+    }
+    await fixture.whenStable();
+
+    expect(chatDeletion.delete).toHaveBeenCalledWith(true);
+  });
+
+  it('should offer reply, edit, copy and delete next to the pointer when the coach right clicks an own message', async () => {
+    store.messages.set([{ ...message('m1', 'text', [], 'salom'), senderUserId: 'coach' }]);
+    fixture.detectChanges();
+
+    expect(await rightClick('salom')).toEqual(['Reply', 'Edit', 'Copy', 'Delete']);
+  });
+
+  it('should offer reply and copy when the coach right clicks a message of the athlete', async () => {
+    store.messages.set([message('m1', 'text', [], 'salom')]);
+    fixture.detectChanges();
+
+    expect(await rightClick('salom')).toEqual(['Reply', 'Copy']);
+  });
+
+  it('should offer neither reply nor edit when the conversation is read-only', async () => {
+    store.canWrite.set(false);
     store.messages.set([{ ...message('m1', 'text', [], 'salom'), senderUserId: 'coach' }]);
     fixture.detectChanges();
 
     expect(await rightClick('salom')).toEqual(['Copy', 'Delete']);
   });
 
-  it('should offer only copy when the coach right clicks a message of the athlete', async () => {
-    store.messages.set([message('m1', 'text', [], 'salom')]);
-    fixture.detectChanges();
-
-    expect(await rightClick('salom')).toEqual(['Copy']);
-  });
-
   it('should open no menu when the message has no action', async () => {
+    store.canWrite.set(false);
     store.messages.set([message('m1', 'voice', [attachment('f1')])]);
     fixture.detectChanges();
     const bubble = page().querySelector('coach-message-bubble');
@@ -397,14 +546,14 @@ describe('ConversationPage', () => {
     fixture.detectChanges();
     await rightClick('salom');
 
-    menuItems()[1].click();
+    menuItem('Delete').click();
     const sheets = TestBed.inject(Sheets);
     const confirm = sheets.request();
     expect(confirm?.kind === 'confirm' ? confirm.sheet.title : null).toBe('Delete this message?');
     expect(deletion.delete).not.toHaveBeenCalled();
 
     if (confirm?.kind === 'confirm') {
-      confirm.resolve(true);
+      confirm.resolve(true, false);
     }
     await fixture.whenStable();
 
