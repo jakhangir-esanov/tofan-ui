@@ -6,6 +6,7 @@ import {
   isUploadCancelled,
 } from '@shared/components/file-upload/file-upload-request';
 import { FileUploadService } from '@shared/components/file-upload/file-upload.service';
+import { ChatReplyStore } from './chat-reply.store';
 import { ConversationStore } from './conversation.store';
 import { Message } from './models/chat';
 import {
@@ -21,6 +22,7 @@ import { PreviewUrls } from './services/preview-urls.service';
 @Injectable()
 export class ChatOutboxStore {
   private readonly conversation = inject(ConversationStore);
+  private readonly replies = inject(ChatReplyStore);
   private readonly service = inject(ChatService);
   private readonly uploads = inject(FileUploadService);
   private readonly previews = inject(PreviewUrls);
@@ -44,10 +46,12 @@ export class ChatOutboxStore {
     }
     this.sendingText.set(true);
     this.outgoingRevision.update((count) => count + 1);
+    const replyTo = this.replies.take();
     try {
-      this.showSent(await this.service.send(id, body));
+      this.showSent(await this.service.send(id, body, [], replyTo));
       return true;
     } catch (error) {
+      this.replies.restore(replyTo);
       this.conversation.refused(error);
       this.notifications.error(error);
       return false;
@@ -59,7 +63,11 @@ export class ChatOutboxStore {
   send(draft: OutgoingDraft): void {
     const id = `pending-${this.nextId++}`;
     this.outgoingRevision.update((count) => count + 1);
-    this.pending.update((items) => [...items, { ...draft, id, progress: 0, failure: null }]);
+    const replyToMessageId = this.replies.take();
+    this.pending.update((items) => [
+      ...items,
+      { ...draft, id, replyToMessageId, progress: 0, failure: null },
+    ]);
     void this.run(id);
   }
 
@@ -93,6 +101,7 @@ export class ChatOutboxStore {
         conversationId,
         captionFor(item.kind, item.caption),
         fileIds,
+        item.replyToMessageId,
       );
       this.showSent(message);
       this.discard(id);

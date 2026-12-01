@@ -3,13 +3,14 @@ import { Button } from '../button/button';
 import { Icon } from '../icon/icon';
 import { OptionTile } from '../option-tile/option-tile';
 import { Sheet } from '../sheet/sheet';
+import { Switch } from '../switch/switch';
 import { TextField } from '../text-field/text-field';
 import { EMPTY_TEXT_PAIR, SheetAction, SheetChoice, SheetRequest } from './sheet-request';
 import { Sheets } from './sheets.service';
 
 @Component({
   selector: 'coach-sheet-host',
-  imports: [Sheet, Button, Icon, OptionTile, TextField],
+  imports: [Sheet, Button, Icon, OptionTile, Switch, TextField],
   templateUrl: './sheet-host.html',
   styleUrl: './sheet-host.css',
 })
@@ -30,6 +31,10 @@ export class SheetHost {
     return request.kind === 'actions' || request.kind === 'choose'
       ? request.title
       : request.sheet.title;
+  });
+  protected readonly optionChecked = linkedSignal({
+    source: this.confirmSheet,
+    computation: () => false,
   });
   protected readonly promptText = linkedSignal(() => {
     const request = this.request();
@@ -55,8 +60,9 @@ export class SheetHost {
     if (request?.kind !== 'confirm') {
       return;
     }
+    const option = this.optionChecked();
     this.sheets.complete();
-    request.resolve(confirmed);
+    request.resolve(confirmed, option);
   }
 
   protected run(action: SheetAction): void {

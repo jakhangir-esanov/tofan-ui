@@ -24,6 +24,8 @@ const withUrl = (url: string): Message => ({
     },
   ],
   sentOn: new Date('2026-11-09T09:00:00Z'),
+  editedOn: null,
+  replyTo: null,
 });
 
 describe('MediaLinks', () => {

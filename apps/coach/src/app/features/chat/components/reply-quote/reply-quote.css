@@ -1,0 +1,27 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--c-primary);
+  border-radius: 6px;
+  background: var(--c-primary-soft);
+  text-align: left;
+}
+
+.title {
+  color: var(--c-primary);
+}
+
+.text {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--c-text-muted);
+  --icon-size: 14px;
+}
+
+.text coach-icon {
+  flex: 0 0 auto;
+}

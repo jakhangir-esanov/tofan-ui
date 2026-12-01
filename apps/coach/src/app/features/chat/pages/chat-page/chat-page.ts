@@ -12,22 +12,13 @@ import { TranslatePipe } from '@core/i18n/translate.pipe';
 import { Translator } from '@core/i18n/translator';
 import { ChatListStore } from '../../chat-list.store';
 import { CHAT_FILTERS, ChatFilter, Conversation, chatInitials } from '../../models/chat';
-import { MessageKind } from '../../models/chat-attachment';
-import { ACTIVITY_LABELS, chatTime, previewText } from '../../models/chat-text';
+import { ACTIVITY_LABELS, KIND_ICONS, chatTime, previewText } from '../../models/chat-text';
 
 const FILTER_LABELS = {
   all: 'coachApp.chat.filterAll',
   unread: 'coachApp.chat.filterUnread',
   read: 'coachApp.chat.filterRead',
 } as const;
-
-const KIND_ICONS: Readonly<Record<MessageKind, IconName | null>> = {
-  text: null,
-  image: 'image',
-  file: 'paperclip',
-  voice: 'mic',
-  videoNote: 'video-note',
-};
 
 @Component({
   selector: 'coach-chat-page',

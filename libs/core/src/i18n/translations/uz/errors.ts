@@ -11,6 +11,10 @@ export const ERRORS_UZ = {
       ConversationNotFound: 'Suhbat topilmadi. Chatlar ro‘yxatini yangilab ko‘ring.',
       MessageNotFound: 'Xabar topilmadi. U allaqachon o‘chirilgan bo‘lishi mumkin.',
       SubscriptionRequired: 'Chat faqat faol VIP obunali sportchilar uchun ochiq.',
+      ReplyMessageNotFound: 'Javob berilayotgan xabar topilmadi. U o‘chirilgan bo‘lishi mumkin.',
+      MessageTextRequired:
+        'Matnli xabarni bo‘sh qoldirib bo‘lmaydi. Kerak bo‘lmasa, uni o‘chiring.',
+      MessageNotEditable: 'Ovozli va video xabarni tahrirlab bo‘lmaydi.',
     },
     NotificationTemplate: {
       Conflict: 'Bu tur va uslub uchun faol shablon allaqachon bor. Avval uni faolsizlantiring.',

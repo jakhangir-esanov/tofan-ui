@@ -4,6 +4,8 @@ import { Subject } from 'rxjs';
 import { API_BASE_URL } from '@core/http/api-base-url';
 import { AuthSessionStorage } from '@core/auth/auth-session.storage';
 import { Message, MessageDeletion, Presence } from '../models/chat';
+import { ConversationDeletion } from '../models/chat-deletion';
+import { MessageEdit } from '../models/chat-edit';
 import {
   ActivityNotice,
   ChatActivity,
@@ -12,13 +14,22 @@ import {
 } from '../models/chat-activity';
 import {
   ActivityEvent,
+  ConversationDeletedEvent,
   MessageDeletedEvent,
+  MessageEditedResponse,
   MessageResponse,
   PresenceEvent,
   ReadEvent,
   chatActivities,
 } from './chat.dto';
-import { toActivityNotice, toMessage, toMessageDeletion, toPresence } from './chat.mapper';
+import {
+  toActivityNotice,
+  toConversationDeletion,
+  toMessage,
+  toMessageDeletion,
+  toMessageEdit,
+  toPresence,
+} from './chat.mapper';
 
 const HUB_PATH = '/hubs/chat';
 
@@ -37,6 +48,8 @@ export class ChatHub {
 
   readonly messages = new Subject<Message>();
   readonly deletions = new Subject<MessageDeletion>();
+  readonly edits = new Subject<MessageEdit>();
+  readonly conversationDeletions = new Subject<ConversationDeletion>();
   readonly reads = new Subject<ReadNotice>();
   readonly activities = new Subject<ActivityNotice>();
   readonly presence = new Subject<Presence>();
@@ -115,6 +128,12 @@ export class ChatHub {
         this.deletions.next(deletion);
       }
     });
+    connection.on('MessageEdited', (payload: MessageEditedResponse) =>
+      emitWhenKnown(this.edits, toMessageEdit(payload)),
+    );
+    connection.on('ConversationDeleted', (payload: ConversationDeletedEvent) =>
+      emitWhenKnown(this.conversationDeletions, toConversationDeletion(payload)),
+    );
     connection.on('ConversationRead', (payload: ReadEvent) => this.read(payload));
     connection.on('UserActivity', (payload: ActivityEvent) => {
       const notice = toActivityNotice(payload);
@@ -128,5 +147,11 @@ export class ChatHub {
         this.presence.next(presence);
       }
     });
+  }
+}
+
+function emitWhenKnown<T>(subject: Subject<T>, value: T | null): void {
+  if (value !== null) {
+    subject.next(value);
   }
 }

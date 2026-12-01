@@ -2,6 +2,14 @@
   margin-top: -8px;
 }
 
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
 .buttons,
 .prompt {
   display: flex;

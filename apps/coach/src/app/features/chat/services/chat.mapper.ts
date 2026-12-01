@@ -1,13 +1,18 @@
 import { toDateOrNull } from '@coach/core/payments/payment.mapper';
-import { Conversation, Message, MessageDeletion, Presence } from '../models/chat';
+import { Conversation, Message, MessageDeletion, MessageReply, Presence } from '../models/chat';
 import { ActivityNotice } from '../models/chat-activity';
 import { Attachment, MessageKind } from '../models/chat-attachment';
+import { ConversationDeletion } from '../models/chat-deletion';
+import { MessageEdit } from '../models/chat-edit';
 import {
   ActivityEvent,
+  ConversationDeletedEvent,
   ConversationResponse,
   MessageAttachmentResponse,
   MessageDeletedEvent,
+  MessageEditedResponse,
   MessageKindDto,
+  MessageReplyResponse,
   MessageResponse,
   PresenceEvent,
   chatActivities,
@@ -46,7 +51,31 @@ export function toMessage(response: MessageResponse, apiUrl: ApiUrl): Message {
     text: response.text ?? '',
     attachments: (response.attachments ?? []).map((attachment) => toAttachment(attachment, apiUrl)),
     sentOn: new Date(response.sentOnUtc),
+    editedOn: toDateOrNull(response.editedOnUtc),
+    replyTo: response.replyTo ? toReply(response.replyTo) : null,
   };
+}
+
+export function toMessageEdit(response: MessageEditedResponse): MessageEdit | null {
+  if (!response.conversationId || !response.messageId || !response.editedOnUtc) {
+    return null;
+  }
+  return {
+    conversationId: response.conversationId,
+    messageId: response.messageId,
+    text: response.text ?? '',
+    editedOn: new Date(response.editedOnUtc),
+    lastMessageText: response.lastMessageText ?? '',
+  };
+}
+
+export function toConversationDeletion(
+  event: ConversationDeletedEvent,
+): ConversationDeletion | null {
+  if (!event.conversationId) {
+    return null;
+  }
+  return { conversationId: event.conversationId, forEveryone: event.forEveryone === true };
 }
 
 export function toPresence(event: PresenceEvent): Presence | null {
@@ -77,6 +106,16 @@ export function toMessageDeletion(event: MessageDeletedEvent): MessageDeletion |
 
 function toKind(kind: MessageKindDto): MessageKind {
   return messageKinds.toDomainOrNull(kind) ?? 'text';
+}
+
+function toReply(response: MessageReplyResponse): MessageReply {
+  return {
+    messageId: response.messageId,
+    senderUserId: response.senderUserId,
+    kind: response.kind === undefined ? 'text' : toKind(response.kind),
+    text: response.text ?? '',
+    fileName: response.fileName,
+  };
 }
 
 function toAttachment(response: MessageAttachmentResponse, apiUrl: ApiUrl): Attachment {

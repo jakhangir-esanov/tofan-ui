@@ -27,6 +27,7 @@ export interface OutgoingDraft {
 
 export interface PendingMessage extends OutgoingDraft {
   readonly id: string;
+  readonly replyToMessageId: string | null;
   readonly progress: number;
   readonly failure: ErrorMessage | null;
 }

@@ -13,6 +13,17 @@
       }
     </div>
   </div>
+  @if (store.opened()) {
+    <button
+      actions
+      type="button"
+      class="more c-pressable"
+      [attr.aria-label]="'coachApp.conversation.chatMenu' | t"
+      (click)="openConversationMenu($event)"
+    >
+      <coach-icon name="more-horizontal" />
+    </button>
+  }
 </coach-app-bar>
 <div class="chat">
   @if (store.loadError(); as error) {
@@ -37,8 +48,12 @@
         />
       }
       @for (row of rows(); track row.message.id) {
-        <div class="entry" animate.leave="is-leaving">
-          <div class="entry-body" [class.is-deleting]="deletion.deleting().has(row.message.id)">
+        <div class="entry" animate.leave="is-leaving" [attr.data-message]="row.message.id">
+          <div
+            class="entry-body"
+            [class.is-deleting]="deletion.deleting().has(row.message.id)"
+            [class.is-focused]="focused() === row.message.id"
+          >
             @if (row.day) {
               <span class="day t-base5 font-medium tone-secondary">{{ row.day }}</span>
             }
@@ -48,7 +63,9 @@
               [mine]="row.mine"
               [read]="row.read"
               [time]="row.time"
-              (menuRequested)="openMenu($event, row.message, row.deletable)"
+              [quote]="row.quote"
+              (menuRequested)="openMenu($event, row)"
+              (quoteOpened)="openQuote(row)"
               (imageOpened)="openImage(row.message, $event)"
               (fileOpened)="store.openFile(row.message.id, $event)"
               (mediaFailed)="store.mediaFailed(row.message.id)"

@@ -15,6 +15,7 @@ import {
 } from './models/chat';
 import { ChatActivity } from './models/chat-activity';
 import { Attachment } from './models/chat-attachment';
+import { MessageEdit, applyMessageEdit } from './models/chat-edit';
 import { isSubscriptionRequired } from './models/chat-access';
 import { ChatHub } from './services/chat-hub.service';
 import { MediaLinks } from './media-links';
@@ -118,6 +119,17 @@ export class ConversationStore {
 
   forget(messageId: string): void {
     this.messages.update((shown) => withoutMessage(shown, messageId));
+  }
+
+  edited(edit: MessageEdit): void {
+    if (edit.conversationId === this.conversationId()) {
+      this.messages.update((shown) => applyMessageEdit(shown, edit));
+    }
+  }
+
+  clear(): void {
+    this.messages.set([]);
+    this.hasOlder.set(false);
   }
 
   refused(error: unknown): void {

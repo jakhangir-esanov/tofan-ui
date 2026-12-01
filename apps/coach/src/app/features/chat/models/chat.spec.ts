@@ -41,6 +41,8 @@ const message = (id: string, sender: string, at: string): Message => ({
   text: id,
   attachments: [],
   sentOn: new Date(at),
+  editedOn: null,
+  replyTo: null,
 });
 const signedUrl = (fileId: string, expires: number): string =>
   `/api/files/${fileId}/content?expires=${expires}&signature=s${expires}`;

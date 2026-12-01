@@ -32,6 +32,16 @@ export interface Message {
   readonly text: string;
   readonly attachments: readonly Attachment[];
   readonly sentOn: Date;
+  readonly editedOn: Date | null;
+  readonly replyTo: MessageReply | null;
+}
+
+export interface MessageReply {
+  readonly messageId: string;
+  readonly senderUserId: string;
+  readonly kind: MessageKind;
+  readonly text: string;
+  readonly fileName: string | null;
 }
 
 export interface MessageDeletion {
@@ -120,7 +130,11 @@ export function mergeNewestPage(page: NewestPage, shown: readonly Message[], now
 }
 
 export function withoutMessage(messages: readonly Message[], messageId: string): Message[] {
-  return messages.filter((message) => message.id !== messageId);
+  return messages
+    .filter((message) => message.id !== messageId)
+    .map((message) =>
+      message.replyTo?.messageId === messageId ? { ...message, replyTo: null } : message,
+    );
 }
 
 function withKnownUrls(message: Message, shown: Message | undefined, now: Date): Message {

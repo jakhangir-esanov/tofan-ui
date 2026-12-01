@@ -13,6 +13,10 @@ export const ERRORS_EN: Dictionary['errors'] = {
       ConversationNotFound: 'Conversation not found. Refresh the chat list.',
       MessageNotFound: 'Message not found. It may already be deleted.',
       SubscriptionRequired: 'Chat is open only to athletes with an active VIP subscription.',
+      ReplyMessageNotFound:
+        'The message you are replying to was not found. It may have been deleted.',
+      MessageTextRequired: 'A text message cannot be empty. Delete it if you no longer need it.',
+      MessageNotEditable: 'Voice and video messages cannot be edited.',
     },
     NotificationTemplate: {
       Conflict: 'An active template already exists for this type and style. Deactivate it first.',

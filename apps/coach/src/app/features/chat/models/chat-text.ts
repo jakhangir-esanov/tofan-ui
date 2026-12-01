@@ -8,6 +8,7 @@ import {
   formatTime,
   formatWeekdayShort,
 } from '@coach/core/format/formats';
+import { IconName } from '@coach/core/ui/icon/icon-name';
 import { ChatActivity } from './chat-activity';
 import { MessageKind } from './chat-attachment';
 
@@ -18,6 +19,14 @@ export const ACTIVITY_LABELS: Readonly<Record<ChatActivity, TranslationKey>> = {
   recordingVoice: 'coachApp.conversation.recordingVoice',
   recordingVideo: 'coachApp.conversation.recordingVideo',
   uploading: 'coachApp.conversation.uploading',
+};
+
+export const KIND_ICONS: Readonly<Record<MessageKind, IconName | null>> = {
+  text: null,
+  image: 'image',
+  file: 'paperclip',
+  voice: 'mic',
+  videoNote: 'video-note',
 };
 
 const KIND_PREVIEWS: Readonly<Record<MessageKind, TranslationKey | null>> = {
